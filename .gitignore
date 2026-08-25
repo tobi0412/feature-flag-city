@@ -20,6 +20,8 @@ Thumbs.db
 bin/
 backend/backend
 backend/backend.exe
+server
+server.exe
 *.out
 *.test
 *.prof
