@@ -41,6 +41,10 @@ func NewHub(usecase core.FeatureFlagUseCase, serverID string) *Hub {
 	}
 }
 
+func (h *Hub) SetUseCase(uc core.FeatureFlagUseCase) {
+	h.usecase = uc
+}
+
 func (h *Hub) Run(ctx context.Context) {
 	for {
 		select {
