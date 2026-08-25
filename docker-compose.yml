@@ -1,0 +1,5 @@
+# Docker Compose orchestration boilerplate for Feature Flag City
+version: '3.8'
+
+services:
+  # Services will be defined in a later step
