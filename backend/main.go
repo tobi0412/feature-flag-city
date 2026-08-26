@@ -13,6 +13,7 @@ import (
 	"backend/internal/adapters/websocket"
 	"backend/internal/core"
 
+	_ "github.com/lib/pq"
 	goredis "github.com/redis/go-redis/v9"
 )
 
