@@ -2,6 +2,28 @@
 version: '3.8'
 
 services:
+  traefik:
+    image: traefik:v2.10
+    ports:
+      - "80:80"
+      - "8080:8080"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./infra/traefik.yml:/traefik.yml:ro
+
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/feature_flag_city?sslmode=disable
+      REDIS_URL: redis:6379
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.backend.rule=PathPrefix(`/ws`) || PathPrefix(`/health`)"
+      - "traefik.http.services.backend.loadbalancer.server.port=8080"
+    depends_on:
+      - postgres
+      - redis
+
   postgres:
     image: postgres:15-alpine
     environment:

@@ -1,9 +1,9 @@
 import { useStore } from './store';
 
 export class WebSocketClient {
-  constructor(url) {
-    this.url = url;
+  constructor() {
     this.ws = null;
+    this.url = 'ws://localhost:80/ws';
     this.pingInterval = null;
     this.reconnectTimeout = null;
   }
