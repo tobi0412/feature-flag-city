@@ -1,5 +1,5 @@
 import React, { Suspense, useRef, useMemo, useEffect } from 'react';
-import { Canvas, useFrame } from '@react-three/fiber';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useGLTF, ContactShadows, Environment } from '@react-three/drei';
 import * as THREE from 'three';
 import { useStore } from './store';
@@ -151,7 +151,7 @@ export function CentralTower() {
 
 function SceneController() {
   const nightMode = useStore(state => state.flags.night_mode);
-  const { scene } = useFrame((state) => state);
+  const { scene } = useThree();
   
   useEffect(() => {
     scene.fog = new THREE.FogExp2(nightMode ? '#0b1021' : '#87CEEB', 0.04);
