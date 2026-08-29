@@ -4,8 +4,88 @@ import { useGLTF, ContactShadows, Environment, OrbitControls, Stars, useTexture 
 import * as THREE from 'three';
 import { useStore } from './store';
 import { initWebSocket } from './wsclient';
+import { generateCityGrid } from './utils/cityGenerator';
 
 let wsInitialized = false;
+
+export function FlagControls() {
+  const flags = useStore(state => state.flags);
+  const nightMode = flags.night_mode;
+  
+  const toggleFlag = async (flagName, currentValue) => {
+    try {
+      // Determine base URL dynamically (e.g. localhost:80 or 8080 depending on Traefik or local dev)
+      const port = window.location.port === '5173' ? '80' : window.location.port;
+      const host = window.location.hostname;
+      const protocol = window.location.protocol;
+      const baseUrl = `${protocol}//${host}${port ? `:${port}` : ''}`;
+      
+      await fetch(`${baseUrl}/api/toggle`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ flag: flagName, value: !currentValue })
+      });
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const defaultFlags = ['night_mode', 'enable_rain', 'show_central_tower'];
+  const allFlags = Array.from(new Set([...defaultFlags, ...Object.keys(flags)]));
+
+  return (
+    <div style={{
+      position: 'absolute', top: 20, right: 20, zIndex: 10,
+      background: nightMode ? 'rgba(15, 12, 41, 0.7)' : 'rgba(255, 255, 255, 0.4)',
+      backdropFilter: 'blur(16px)',
+      WebkitBackdropFilter: 'blur(16px)',
+      border: nightMode ? '1px solid rgba(0, 255, 204, 0.3)' : '1px solid rgba(255, 255, 255, 0.4)',
+      color: nightMode ? '#e0e0ff' : '#222',
+      padding: '20px 30px',
+      fontFamily: 'system-ui, -apple-system, sans-serif',
+      borderRadius: '16px',
+      boxShadow: nightMode ? '0 8px 32px 0 rgba(0, 255, 204, 0.2)' : '0 8px 32px 0 rgba(0, 0, 0, 0.1)',
+      minWidth: '250px',
+      transition: 'all 1s ease'
+    }}>
+      <h2 style={{ 
+        margin: '0 0 15px 0', 
+        fontSize: '1.2rem', 
+        fontWeight: 800, 
+        letterSpacing: '2px', 
+        textTransform: 'uppercase', 
+        color: nightMode ? '#00ffcc' : '#ff5e3a', 
+        textShadow: nightMode ? '0 0 10px rgba(0,255,204,0.5)' : 'none' 
+      }}>Controls</h2>
+      
+      {allFlags.map(flag => {
+        const val = !!flags[flag];
+        return (
+          <div key={flag} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+            <span style={{ fontSize: '0.95rem', fontWeight: 500, opacity: 0.9 }}>{flag}</span>
+            <button 
+              onClick={() => toggleFlag(flag, val)}
+              style={{
+                background: val ? (nightMode ? 'rgba(0, 255, 204, 0.2)' : 'rgba(74, 222, 128, 0.2)') : 'transparent',
+                color: val ? (nightMode ? '#00ffcc' : '#16a34a') : (nightMode ? '#888' : '#666'),
+                border: `1px solid ${val ? (nightMode ? '#00ffcc' : '#4ade80') : (nightMode ? '#555' : '#ccc')}`,
+                padding: '6px 14px',
+                borderRadius: '20px',
+                cursor: 'pointer',
+                fontWeight: 'bold',
+                fontSize: '0.8rem',
+                transition: 'all 0.2s ease',
+                boxShadow: val && nightMode ? '0 0 10px rgba(0,255,204,0.3)' : 'none'
+              }}
+            >
+              {val ? 'ON' : 'OFF'}
+            </button>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 export function HUD() {
   const latencyMs = useStore(state => state.latencyMs);
@@ -125,113 +205,136 @@ export function Rain() {
   );
 }
 
-export function StaticCity() {
-  const b1 = useGLTF('/models/building-a.glb');
-  const b2 = useGLTF('/models/building-b.glb');
-  const b3 = useGLTF('/models/building-c.glb');
-  const b4 = useGLTF('/models/building-d.glb');
+function Tile({ item, textures }) {
+  const { scene } = useGLTF(`/models/${item.asset.filename}`);
+  const clone = useMemo(() => scene.clone(), [scene]);
   
-  const texture = useTexture('/models/variation-a.png');
-  
-  useMemo(() => {
-    texture.flipY = false;
-    texture.colorSpace = THREE.SRGBColorSpace;
-  }, [texture]);
+  const scaleXZ = item.scaleXZ || 1.0;
+  const scale = [scaleXZ, (item.scaleY || 1) * scaleXZ, scaleXZ];
 
   useEffect(() => {
-    const enableShadowsAndTextures = (scene) => {
-      scene.traverse((child) => {
-        if (child.isMesh) {
-          child.castShadow = true;
-          child.receiveShadow = true;
-          if (child.material) {
-            child.material.map = texture;
-            child.material.color.setHex(0xffffff);
-            child.material.needsUpdate = true;
-          }
+
+    clone.traverse((child) => {
+      if (child.isMesh) {
+        child.castShadow = true;
+        child.receiveShadow = true;
+        
+        let tex = null;
+        if (item.asset.pkg === 'kenney-roads') {
+          tex = textures.roads;
+        } else if (item.asset.pkg === 'kenney-industrial-city') {
+          tex = textures.industrial;
+        } else if (item.asset.pkg === 'kenney-city-kit') {
+          tex = textures.city;
         }
-      });
-    };
-    
-    enableShadowsAndTextures(b1.scene);
-    enableShadowsAndTextures(b2.scene);
-    enableShadowsAndTextures(b3.scene);
-    enableShadowsAndTextures(b4.scene);
-  }, [b1, b2, b3, b4, texture]);
-
-  const models = [b1.scene, b2.scene, b3.scene, b4.scene];
-  
-  const grid = useMemo(() => {
-    const items = [];
-    const gridSize = 4;
-    const spacing = 3.5;
-    for (let x = -gridSize; x <= gridSize; x++) {
-      for (let z = -gridSize; z <= gridSize; z++) {
-        // Leave the center empty for the dynamic central tower
-        if (Math.abs(x) <= 1 && Math.abs(z) <= 1) continue;
         
-        // Pseudo-random selection based on coordinates to keep it stable
-        const randIndex = Math.abs((x * 7 + z * 13) % models.length);
-        const model = models[randIndex].clone();
-        
-        // Randomize rotation (0, 90, 180, 270 degrees)
-        const rotationY = (Math.abs(x * 3 + z * 5) % 4) * (Math.PI / 2);
-        
-        items.push(
-          <primitive 
-            key={`${x}-${z}`} 
-            object={model} 
-            position={[x * spacing, 0, z * spacing]} 
-            rotation={[0, rotationY, 0]}
-            scale={0.8} 
-          />
-        );
+        if (child.material) {
+          // CLONE material to prevent R3F useGLTF cache from being permanently mutated across HMR!
+          child.material = child.material.clone();
+          
+          if (tex) {
+            child.material.map = tex;
+            child.material.color.setHex(0xffffff);
+          } else {
+            // Nature kit: Clear any stuck texture maps from cache
+            child.material.map = null;
+          }
+          child.material.needsUpdate = true;
+        }
       }
-    }
-    return items;
-  }, [models]);
+    });
+  }, [clone, item.asset.pkg, textures]);
+  
+  return (
+    <group position={[item.worldX, 0, item.worldZ]} rotation={[0, item.rotationY, 0]}>
+      <primitive object={clone} scale={scale} />
+    </group>
+  );
+}
 
-  return <>{grid}</>;
+export function DynamicCity() {
+  const texCity = useTexture('/models/variation-a.png');
+  const texRoads = useTexture('/models/roads-variation-a.png');
+  const texInd = useTexture('/models/industrial-variation-a.png');
+  
+  useMemo(() => {
+    [texCity, texRoads, texInd].forEach(tex => {
+      tex.flipY = false;
+      tex.colorSpace = THREE.SRGBColorSpace;
+    });
+  }, [texCity, texRoads, texInd]);
+  
+  const textures = { city: texCity, roads: texRoads, industrial: texInd };
+  
+  const { grid } = useMemo(() => generateCityGrid(), []);
+  
+  return (
+    <>
+      {grid.map(item => {
+        if (item.isCenter) return null; // handled by CentralTower
+        if (!item.asset) return null;
+        return <Tile key={item.id} item={item} textures={textures} />;
+      })}
+    </>
+  );
 }
 
 export function CentralTower() {
   const showTower = useStore(state => state.flags.show_central_tower);
   const nightMode = useStore(state => state.flags.night_mode);
-  const { scene } = useGLTF('/models/building-skyscraper-a.glb');
-  const texture = useTexture('/models/variation-a.png');
+  
+  const { scene: towerScene } = useGLTF('/models/building-skyscraper-a.glb');
+  
+  const texCity = useTexture('/models/variation-a.png');
   const groupRef = useRef();
   
   useMemo(() => {
-    texture.flipY = false;
-    texture.colorSpace = THREE.SRGBColorSpace;
-  }, [texture]);
+    texCity.flipY = false;
+    texCity.colorSpace = THREE.SRGBColorSpace;
+  }, [texCity]);
   
   useEffect(() => {
-    scene.traverse((child) => {
+    towerScene.traverse((child) => {
       if (child.isMesh) {
         child.castShadow = true;
         child.receiveShadow = true;
         if (child.material) {
-          child.material.map = texture;
+          child.material.map = texCity;
           child.material.color.setHex(0xffffff);
           child.material.needsUpdate = true;
         }
       }
     });
-  }, [scene, texture]);
+  }, [towerScene, texCity]);
 
   useFrame((state, delta) => {
     // Intentionally left empty to keep the central building steady
   });
 
-  if (!showTower) return null;
+  return (
+    <group ref={groupRef} position={[0, 0, 0]} scale={showTower ? [2.0, 6.0, 2.0] : [0,0,0]}>
+      {showTower && (
+        <>
+          <primitive object={towerScene} />
+          <pointLight position={[0, 5, 0]} intensity={nightMode ? 5 : 2} color={nightMode ? "#00ffcc" : "#ff3366"} distance={10} />
+        </>
+      )}
+    </group>
+  );
+}
+
+function GrassFloor() {
+  const nightMode = useStore(state => state.flags.night_mode);
 
   return (
-    <group ref={groupRef} position={[0, 0, 0]} scale={1.2}>
-      <primitive object={scene} />
-      {/* Central tower internal light */}
-      <pointLight position={[0, 5, 0]} intensity={nightMode ? 5 : 2} color={nightMode ? "#00ffcc" : "#ff3366"} distance={10} />
-    </group>
+    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.05, 0]} receiveShadow>
+      <planeGeometry args={[300, 300]} />
+      <meshStandardMaterial 
+        color={nightMode ? '#2a6a58' : '#5b9a4c'} 
+        roughness={0.9} 
+        metalness={0.1} 
+      />
+    </mesh>
   );
 }
 
@@ -262,6 +365,7 @@ export default function App() {
       transition: 'background 2s ease' 
     }}>
       <HUD />
+      <FlagControls />
       <Canvas camera={{ position: [20, 15, 20], fov: 50 }} shadows>
         <SceneController />
         
@@ -284,21 +388,14 @@ export default function App() {
           <Environment preset={nightMode ? "night" : "sunset"} />
           {nightMode && <Stars radius={100} depth={50} count={5000} factor={4} saturation={0} fade speed={1} />}
           
-          <StaticCity />
+          <DynamicCity />
           <CentralTower />
           <Rain />
           
           <ContactShadows resolution={1024} scale={50} blur={2} opacity={0.6} far={10} color="#000000" />
           
           {/* Ground Plane */}
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.01, 0]} receiveShadow>
-            <planeGeometry args={[150, 150]} />
-            <meshStandardMaterial 
-              color={nightMode ? '#0a0a1a' : '#ffe4d6'} 
-              roughness={0.1} 
-              metalness={0.8} 
-            />
-          </mesh>
+          <GrassFloor />
         </Suspense>
         
         <OrbitControls 
@@ -307,7 +404,8 @@ export default function App() {
           dampingFactor={0.05}
           minDistance={5}
           maxDistance={70}
-          maxPolarAngle={Math.PI / 2 - 0.05} // Prevent camera from going below ground
+          maxPolarAngle={Math.PI / 2 - 0.05} 
+          target={[0, 0, 0]}
         />
       </Canvas>
     </div>

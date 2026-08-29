@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"log"
 	"net/http"
 	"os"
@@ -73,6 +74,36 @@ func main() {
 
 	// 7. Start HTTP Server
 	http.HandleFunc("/ws", hub.ServeWs)
+	
+	http.HandleFunc("/api/toggle", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		if r.Method == "OPTIONS" {
+			return
+		}
+		
+		var req struct {
+			Flag  string      `json:"flag"`
+			Value interface{} `json:"value"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+
+		valBytes, _ := json.Marshal(req.Value)
+		_, err := db.Exec("INSERT INTO feature_flags (id, value) VALUES ($1, $2) ON CONFLICT (id) DO UPDATE SET value = EXCLUDED.value", req.Flag, valBytes)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+
+		msgBytes, _ := json.Marshal(req)
+		rdb.Publish(ctx, "feature_flags", string(msgBytes))
+
+		w.WriteHeader(http.StatusOK)
+	})
 	
 	// Basic healthcheck
 	http.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {

@@ -18,7 +18,7 @@ services:
       REDIS_URL: redis:6379
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.backend.rule=PathPrefix(`/ws`) || PathPrefix(`/health`)"
+      - "traefik.http.routers.backend.rule=PathPrefix(`/ws`) || PathPrefix(`/health`) || PathPrefix(`/api`)"
       - "traefik.http.services.backend.loadbalancer.server.port=8080"
     depends_on:
       - postgres
