@@ -1,10 +1,13 @@
 import React, { Suspense, useRef, useMemo, useEffect } from 'react';
-import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { Canvas, useFrame, useThree, extend } from '@react-three/fiber';
 import { useGLTF, ContactShadows, Environment, OrbitControls, Stars, useTexture } from '@react-three/drei';
 import * as THREE from 'three';
 import { useStore } from './store';
 import { initWebSocket } from './wsclient';
 import { generateCityGrid } from './utils/cityGenerator';
+import { Sky } from './components/Sky';
+
+extend({ Sky });
 
 let wsInitialized = false;
 
@@ -226,6 +229,8 @@ function Tile({ item, textures }) {
           tex = textures.industrial;
         } else if (item.asset.pkg === 'kenney-city-kit') {
           tex = textures.city;
+        } else if (item.asset.pkg === 'kenney-suburb-city') {
+          tex = textures.suburb;
         }
         
         if (child.material) {
@@ -256,15 +261,16 @@ export function DynamicCity() {
   const texCity = useTexture('/models/variation-a.png');
   const texRoads = useTexture('/models/roads-variation-a.png');
   const texInd = useTexture('/models/industrial-variation-a.png');
+  const texSuburb = useTexture('/models/suburb-variation-a.png');
   
   useMemo(() => {
-    [texCity, texRoads, texInd].forEach(tex => {
+    [texCity, texRoads, texInd, texSuburb].forEach(tex => {
       tex.flipY = false;
       tex.colorSpace = THREE.SRGBColorSpace;
     });
-  }, [texCity, texRoads, texInd]);
+  }, [texCity, texRoads, texInd, texSuburb]);
   
-  const textures = { city: texCity, roads: texRoads, industrial: texInd };
+  const textures = { city: texCity, roads: texRoads, industrial: texInd, suburb: texSuburb };
   
   const { grid } = useMemo(() => generateCityGrid(), []);
   
@@ -323,19 +329,50 @@ export function CentralTower() {
   );
 }
 
-function GrassFloor() {
+function DioramaBase() {
   const nightMode = useStore(state => state.flags.night_mode);
+  const { scene } = useGLTF('/models/floating_island.glb');
+  
+  const clone = useMemo(() => {
+    const c = scene.clone();
+    c.traverse((child) => {
+      if (child.isMesh) {
+        child.receiveShadow = true;
+        child.castShadow = true;
+        // If the model has materials, we can optionally tint them for nightMode
+        // but for now we let the ambient/directional lights handle it.
+      }
+    });
+    return c;
+  }, [scene]);
 
   return (
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.05, 0]} receiveShadow>
-      <planeGeometry args={[300, 300]} />
-      <meshStandardMaterial 
-        color={nightMode ? '#2a6a58' : '#5b9a4c'} 
-        roughness={0.9} 
-        metalness={0.1} 
-      />
-    </mesh>
+    <group position={[0, -0.15, 0]}>
+      {/* Scaled up to cover the 45x45 grid. We might need to adjust Y if the center is bumpy */}
+      <primitive object={clone} scale={[6.2, 6, 6.2]} position={[0, -23.75, 0]} />
+    </group>
   );
+}
+
+function AnimatedSky() {
+  const nightMode = useStore(state => state.flags.night_mode);
+  const skyRef = useRef();
+  
+  useFrame((state) => {
+    if (skyRef.current) {
+      skyRef.current.material.uniforms.time.value = state.clock.getElapsedTime();
+      
+      const phi = Math.PI * 0.45;
+      const theta = Math.PI * -0.25;
+      const sunPosition = new THREE.Vector3().setFromSphericalCoords(1, phi, theta);
+      skyRef.current.material.uniforms.sunPosition.value.copy(sunPosition);
+      skyRef.current.material.uniforms.cloudCoverage.value = 0.45;
+    }
+  });
+
+  if (nightMode) return null;
+
+  return <sky ref={skyRef} scale={10000} />;
 }
 
 function SceneController() {
@@ -343,7 +380,8 @@ function SceneController() {
   const { scene } = useThree();
   
   useEffect(() => {
-    scene.fog = new THREE.FogExp2(nightMode ? '#0f0c29' : '#ff7e5f', 0.03);
+    // Extremely light fog to keep the diorama edges crisp but soften the distant void
+    scene.fog = new THREE.FogExp2(nightMode ? '#0f0c29' : '#ff5e3a', 0.005);
   }, [nightMode, scene]);
 
   return null;
@@ -361,7 +399,9 @@ export default function App() {
     <div style={{ 
       width: '100vw', 
       height: '100vh', 
-      background: nightMode ? 'linear-gradient(to bottom, #0f0c29, #302b63, #24243e)' : 'linear-gradient(to bottom, #ff7e5f, #feb47b)', 
+      background: nightMode 
+        ? 'radial-gradient(circle at center, #24243e 0%, #151236 60%, #080614 100%)' 
+        : 'radial-gradient(circle at center, #ffd3b6 0%, #ff8a76 50%, #d84523 100%)',
       transition: 'background 2s ease' 
     }}>
       <HUD />
@@ -369,13 +409,22 @@ export default function App() {
       <Canvas camera={{ position: [20, 15, 20], fov: 50 }} shadows>
         <SceneController />
         
-        <ambientLight intensity={nightMode ? 0.2 : 0.8} />
+        <ambientLight intensity={nightMode ? 0.2 : 0.6} />
+        
+        {/* Main Sun Light */}
         <directionalLight 
           position={[10, 20, 10]} 
           intensity={nightMode ? 0.5 : 1.5} 
           castShadow
           shadow-mapSize-width={2048}
           shadow-mapSize-height={2048}
+        />
+        
+        {/* Infinite Sky Bounce Light (illuminates underside of the island) */}
+        <directionalLight 
+          position={[-10, -20, -10]} 
+          intensity={nightMode ? 0.1 : 1.2} 
+          color={nightMode ? "#0f0c29" : "#aaccff"}
         />
         
         {/* Accent lights for night mode */}
@@ -386,16 +435,17 @@ export default function App() {
 
         <Suspense fallback={null}>
           <Environment preset={nightMode ? "night" : "sunset"} />
+          <AnimatedSky />
           {nightMode && <Stars radius={100} depth={50} count={5000} factor={4} saturation={0} fade speed={1} />}
           
           <DynamicCity />
           <CentralTower />
           <Rain />
           
-          <ContactShadows resolution={1024} scale={50} blur={2} opacity={0.6} far={10} color="#000000" />
+          <ContactShadows position={[0, 0.02, 0]} resolution={1024} scale={50} blur={2} opacity={0.6} far={10} color="#000000" />
           
-          {/* Ground Plane */}
-          <GrassFloor />
+          {/* Floating Diorama Base */}
+          <DioramaBase />
         </Suspense>
         
         <OrbitControls 
