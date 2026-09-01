@@ -37,3 +37,14 @@ yarn-error.log*
 
 # Docker
 .dockerignore
+
+# Kenney Assets
+License.txt
+Models/
+Overview.html
+Preview*.png
+Previews/
+Sample.png
+
+# Specs
+spec/
