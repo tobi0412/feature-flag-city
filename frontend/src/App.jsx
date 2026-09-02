@@ -156,15 +156,15 @@ export function HUD() {
 
 export function Rain() {
   const enableRain = useStore(state => state.flags.enable_rain);
-  const count = 3000;
+  const count = 25000;
   const mesh = useRef();
   
   const particles = useMemo(() => {
     const temp = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
-      temp[i * 3] = (Math.random() - 0.5) * 40;     // x
-      temp[i * 3 + 1] = Math.random() * 20;         // y
-      temp[i * 3 + 2] = (Math.random() - 0.5) * 40; // z
+      temp[i * 3] = (Math.random() - 0.5) * 100;     // x
+      temp[i * 3 + 1] = Math.random() * 40;          // y
+      temp[i * 3 + 2] = (Math.random() - 0.5) * 100; // z
     }
     return temp;
   }, [count]);
@@ -173,15 +173,15 @@ export function Rain() {
     if (!enableRain || !mesh.current) return;
     const positions = mesh.current.geometry.attributes.position.array;
     for (let i = 0; i < count; i++) {
-      positions[i * 3 + 1] -= delta * 15; // fall down speed
-      if (positions[i * 3 + 1] < 0) {
-        positions[i * 3 + 1] = 20; // reset to top
+      positions[i * 3 + 1] -= delta * 30; // fall down speed
+      if (positions[i * 3 + 1] < -5) {
+        positions[i * 3 + 1] = 40; // reset to top
       }
     }
     mesh.current.geometry.attributes.position.needsUpdate = true;
     
     // Slightly rotate the rain volume for dynamic effect
-    mesh.current.rotation.y += delta * 0.1;
+    mesh.current.rotation.y += delta * 0.05;
   });
 
   if (!enableRain) return null;
