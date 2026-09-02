@@ -25,15 +25,35 @@ function createLayoutGrid(size = 45) {
            grid[z][x] = 'B'; 
         }
       } else {
+        const ringRadius = 20;
+        
+        if (rx > ringRadius || rz > ringRadius) {
+          const dot = x * 12.9898 + z * 78.233;
+          const seedHash = Math.abs(Math.sin(dot) * 43758.5453);
+          const r = seedHash - Math.floor(seedHash);
+          
+          if (r < 0.05) {
+            grid[z][x] = 'L'; // Occasional isolated house
+          } else {
+            grid[z][x] = 'N'; // Deep nature
+          }
+          continue;
+        }
+
+        const isRingRoad = (rx === ringRadius) || (rz === ringRadius);
         const isRuralRoad = (rx % 8 === 2) || (rz % 8 === 2);
-        if (rx % 8 === 2 && rz % 8 === 2) {
+        
+        if (isRingRoad) {
+           grid[z][x] = 'R'; 
+        } else if (rx % 8 === 2 && rz % 8 === 2) {
            grid[z][x] = 'O'; // Roundabout
         } else if (isRuralRoad) {
            grid[z][x] = 'R';
         } else {
            const adjacentToRuralRoad = ((rx % 8 === 1 || rx % 8 === 3) && rz % 8 !== 2) || ((rz % 8 === 1 || rz % 8 === 3) && rx % 8 !== 2);
+           const adjacentToRingRoad = (rx === ringRadius - 1) || (rz === ringRadius - 1);
            
-           if (adjacentToRuralRoad) {
+           if (adjacentToRuralRoad || adjacentToRingRoad) {
              const dot = x * 12.9898 + z * 78.233;
              const seedHash = Math.abs(Math.sin(dot) * 43758.5453);
              const r = seedHash - Math.floor(seedHash);
@@ -100,16 +120,34 @@ export function generateCityGrid(gridSize = 7, spacing = 1.0) {
 
   const grid = [];
   
-  const isRoad = (r, c) => {
+  const isRoad = (r, c, orig_r, orig_c) => {
     if (r < 0 || r >= layoutGrid.length || c < 0 || c >= layoutGrid[0].length) return false;
-    return layoutGrid[r][c] === 'R' || layoutGrid[r][c] === 'C' || layoutGrid[r][c] === 'O' || layoutGrid[r][c] === 'P';
+    const type = layoutGrid[r][c];
+    if (type === 'R' || type === 'C' || type === 'O') return true;
+    if (type === 'P') {
+      let center_r = -1, center_c = -1;
+      for (let i = -1; i <= 1; i++) {
+        for (let j = -1; j <= 1; j++) {
+          if (r+i >= 0 && r+i < layoutGrid.length && c+j >= 0 && c+j < layoutGrid[0].length) {
+            if (layoutGrid[r+i][c+j] === 'O' || layoutGrid[r+i][c+j] === 'C') {
+              center_r = r+i;
+              center_c = c+j;
+            }
+          }
+        }
+      }
+      if (center_r !== -1) {
+        return (orig_r === center_r || orig_c === center_c);
+      }
+    }
+    return false;
   };
 
   const getRoadAsset = (z, x) => {
-    const n = isRoad(z - 1, x);
-    const s = isRoad(z + 1, x);
-    const e = isRoad(z, x + 1);
-    const w = isRoad(z, x - 1);
+    const n = isRoad(z - 1, x, z, x);
+    const s = isRoad(z + 1, x, z, x);
+    const e = isRoad(z, x + 1, z, x);
+    const w = isRoad(z, x - 1, z, x);
     
     const count = (n ? 1 : 0) + (s ? 1 : 0) + (e ? 1 : 0) + (w ? 1 : 0);
     
