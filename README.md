@@ -1,6 +1,6 @@
 # Feature Flag City
 
-Feature Flag City is an interactive 3D diorama shared by everyone who has it open. Turn on **Cars** in one tab and traffic starts moving in another, even when the tabs are connected to different servers. Each browser renders its own city from the same four flag values.
+Feature Flag City is an interactive 3D diorama shared by everyone who has it open. Turn on **Cars** in one tab and traffic starts moving in another, even when the tabs are connected to different servers. Each browser renders its own city from the same four flag values. PostgreSQL remembers the settings between visits, and Redis carries changes between the Go servers so connected browsers update live.
 
 ![Daytime view of the floating city with the central tower and cars enabled, beside the flag controls and server telemetry](docs/images/city-day.jpg)
 
