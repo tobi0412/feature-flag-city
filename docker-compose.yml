@@ -1,17 +1,36 @@
-# Docker Compose orchestration boilerplate for Feature Flag City
-version: '3.8'
-
 services:
   traefik:
-    image: traefik:v2.10
+    image: traefik:v3
+    command:
+      - --api.insecure=true
+      - --providers.docker.exposedbydefault=false
+      - --providers.docker.constraints=Label(`com.docker.compose.project`,`${COMPOSE_PROJECT_NAME}`)
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1/ && wget -qO /dev/null http://127.0.0.1/health"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
     ports:
-      - "80:80"
-      - "8080:8080"
+      - "127.0.0.1:${ENTRYPOINT_PORT:-80}:80"
+      - "127.0.0.1:${TRAEFIK_DASHBOARD_PORT:-8025}:8080"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
-      - ./infra/traefik.yml:/traefik.yml:ro
+
+  frontend:
+    build: ./frontend
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.frontend.rule=PathPrefix(`/`)"
+      - "traefik.http.services.frontend.loadbalancer.server.port=80"
 
   backend:
+    deploy:
+      replicas: 3
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
     build: ./backend
     environment:
       DATABASE_URL: postgres://postgres:postgres@postgres:5432/feature_flag_city?sslmode=disable
@@ -21,8 +40,10 @@ services:
       - "traefik.http.routers.backend.rule=PathPrefix(`/ws`) || PathPrefix(`/health`) || PathPrefix(`/api`)"
       - "traefik.http.services.backend.loadbalancer.server.port=8080"
     depends_on:
-      - postgres
-      - redis
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
 
   postgres:
     image: postgres:15-alpine
@@ -30,15 +51,21 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: feature_flag_city
-    ports:
-      - "5432:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
   redis:
     image: redis:7-alpine
-    ports:
-      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
     volumes:
       - redis_data:/data
 
