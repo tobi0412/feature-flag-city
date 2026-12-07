@@ -1,18 +1,20 @@
 import { useStore } from './store';
 
 export class WebSocketClient {
-  constructor() {
+  constructor(url) {
     this.ws = null;
-    this.url = 'ws://localhost:80/ws';
+    this.url = url;
     this.pingInterval = null;
     this.reconnectTimeout = null;
   }
 
   connect() {
+    if (!this.reconnectTimeout) {
+      useStore.setState({ connectionStatus: 'connecting', serverId: null, latencyMs: 0 });
+    }
     this.ws = new WebSocket(this.url);
 
     this.ws.onopen = () => {
-      console.log('Connected to backend WebSocket');
       this.startPingInterval();
     };
 
@@ -24,6 +26,7 @@ export class WebSocketClient {
         switch (data.type) {
           case 'init':
             store.setInitialState(data.state);
+            useStore.setState({ connectionStatus: 'connected' });
             break;
           case 'update':
             store.updateFlag(data.flag, data.value);
@@ -40,7 +43,7 @@ export class WebSocketClient {
     };
 
     this.ws.onclose = () => {
-      console.log('WebSocket connection closed. Reconnecting in 2s...');
+      useStore.setState({ connectionStatus: 'reconnecting', serverId: null, latencyMs: 0 });
       this.cleanup();
       this.reconnectTimeout = setTimeout(() => this.connect(), 2000);
     };
@@ -52,14 +55,16 @@ export class WebSocketClient {
   }
 
   startPingInterval() {
-    this.pingInterval = setInterval(() => {
+    const ping = () => {
       if (this.ws && this.ws.readyState === WebSocket.OPEN) {
         this.ws.send(JSON.stringify({
           type: 'ping',
           timestamp: Date.now()
         }));
       }
-    }, 5000);
+    };
+    ping();
+    this.pingInterval = setInterval(ping, 5000);
   }
 
   cleanup() {
@@ -74,13 +79,15 @@ export class WebSocketClient {
       clearTimeout(this.reconnectTimeout);
     }
     if (this.ws) {
+      this.ws.onmessage = null;
+      this.ws.onopen = null;
+      this.ws.onerror = null;
       this.ws.onclose = null; // Prevent reconnect logic during manual disconnect
       this.ws.close();
     }
   }
 }
 
-// Singleton instance helper
 export const initWebSocket = () => {
   // If running in browser, construct WS url relative to current host
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';

@@ -12,12 +12,15 @@ describe('WebSocketClient Adapter', () => {
 
     // Mock the global WebSocket object
     mockSocket = {
+      readyState: 1,
       send: vi.fn(),
       close: vi.fn(),
     };
     global.WebSocket = vi.fn(function() {
       return mockSocket;
     });
+
+    global.WebSocket.OPEN = 1;
 
     wsClient = new WebSocketClient('ws://localhost/ws');
     wsClient.connect();
@@ -40,6 +43,7 @@ describe('WebSocketClient Adapter', () => {
     mockSocket.onmessage({ data: payload });
 
     expect(useStore.getState().flags).toEqual({ night_mode: true });
+    expect(useStore.getState().connectionStatus).toBe('connected');
   });
 
   it('updates a flag on "update" message', () => {
@@ -67,9 +71,9 @@ describe('WebSocketClient Adapter', () => {
 
     vi.advanceTimersByTime(5000); // Wait 1 interval
 
-    expect(mockSocket.send).toHaveBeenCalledTimes(1);
+    expect(mockSocket.send).toHaveBeenCalledTimes(2);
     
-    const sentArgs = JSON.parse(mockSocket.send.mock.calls[0][0]);
+    const sentArgs = JSON.parse(mockSocket.send.mock.lastCall[0]);
     expect(sentArgs.type).toBe('ping');
     expect(sentArgs.timestamp).toBe(7000); // 2000 + 5000
   });

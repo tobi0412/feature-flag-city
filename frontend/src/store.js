@@ -2,6 +2,7 @@ import { create } from 'zustand';
 
 export const useStore = create((set) => ({
   flags: {},
+  connectionStatus: 'connecting',
   latencyMs: 0,
   serverId: null,
 
