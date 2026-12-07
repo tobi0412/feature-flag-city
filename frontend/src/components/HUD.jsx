@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { Activity, Building2, CloudRain, Flag, Moon, SlidersHorizontal } from 'lucide-react';
+import { Activity, Building2, Car, CloudRain, Flag, Moon, SlidersHorizontal } from 'lucide-react';
 import { useStore } from '../store';
 
 const cityFlags = {
   night_mode: { label: 'Night mode', description: 'Light up the city after dark', Icon: Moon },
   enable_rain: { label: 'Rain', description: 'Bring a shower over the city', Icon: CloudRain },
   show_central_tower: { label: 'Central tower', description: 'Raise a landmark downtown', Icon: Building2 },
+  cars: { label: 'Cars', description: 'Send traffic through the streets', Icon: Car },
 };
 
 const connectionLabels = {

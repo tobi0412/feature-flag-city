@@ -6,5 +6,6 @@ CREATE TABLE IF NOT EXISTS feature_flags (
 INSERT INTO feature_flags (id, value) VALUES
     ('night_mode', 'false'),
     ('enable_rain', 'false'),
-    ('show_central_tower', 'false')
+    ('show_central_tower', 'false'),
+    ('cars', 'false')
 ON CONFLICT (id) DO NOTHING;

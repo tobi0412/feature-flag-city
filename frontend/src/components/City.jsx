@@ -10,6 +10,7 @@ import {
 } from 'three';
 import { useStore } from '../store';
 import { CITY_RADIUS, CORNER_CUT, generateCityGrid } from '../utils/cityGenerator';
+import Traffic from './Traffic';
 import './City.css';
 
 const CAMERA_POSITION = [37, 32, 44];
@@ -315,7 +316,7 @@ function CameraControls() {
   );
 }
 
-function CityScene({ night, raining, tower, onReady }) {
+function CityScene({ night, raining, tower, cars, onReady }) {
   const getSceneState = useThree(state => state.get);
   const ready = useRef(false);
 
@@ -354,6 +355,7 @@ function CityScene({ night, raining, tower, onReady }) {
       <Plaza night={night} />
       {tower && <CentralTower night={night} />}
       {raining && <Rain />}
+      {cars && <Traffic grid={CITY_GRID} />}
     </>
   );
 }
@@ -383,6 +385,7 @@ export default function City() {
   const night = useStore(state => state.flags.night_mode);
   const raining = useStore(state => state.flags.enable_rain);
   const tower = useStore(state => state.flags.show_central_tower);
+  const cars = useStore(state => state.flags.cars);
   const [webGLAvailable] = useState(supportsWebGL);
   const [ready, setReady] = useState(false);
 
@@ -395,13 +398,13 @@ export default function City() {
             aria-label="Interactive floating city"
             orthographic
             camera={{ position: CAMERA_POSITION, near: 0.1, far: 170 }}
-            frameloop={raining ? 'always' : 'demand'}
+            frameloop={raining || cars ? 'always' : 'demand'}
             dpr={[1, 1.6]}
             shadows="percentage"
           >
             <CameraControls />
             <Suspense fallback={null}>
-              <CityScene night={night} raining={raining} tower={tower} onReady={setReady} />
+              <CityScene night={night} raining={raining} tower={tower} cars={cars} onReady={setReady} />
             </Suspense>
           </Canvas>
           {!ready && <p role="status" className="city-scene__status">Loading city…</p>}
