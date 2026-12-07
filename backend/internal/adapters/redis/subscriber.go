@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"time"
 
 	"backend/internal/core"
 
@@ -24,8 +25,17 @@ func NewRedisSubscriber(client *redis.Client, usecase core.FeatureFlagUseCase) *
 	}
 }
 
-func (s *RedisSubscriber) Start(ctx context.Context, channel string) {
+func (s *RedisSubscriber) Start(ctx context.Context, channel string) error {
 	pubsub := s.client.Subscribe(ctx, channel)
+	if _, err := pubsub.ReceiveTimeout(ctx, 5*time.Second); err != nil {
+		pubsub.Close()
+		return fmt.Errorf("failed to subscribe to %s: %w", channel, err)
+	}
+	go s.consume(ctx, pubsub)
+	return nil
+}
+
+func (s *RedisSubscriber) consume(ctx context.Context, pubsub *redis.PubSub) {
 	defer pubsub.Close()
 
 	ch := pubsub.Channel()
@@ -34,7 +44,10 @@ func (s *RedisSubscriber) Start(ctx context.Context, channel string) {
 		select {
 		case <-ctx.Done():
 			return
-		case msg := <-ch:
+		case msg, ok := <-ch:
+			if !ok {
+				return
+			}
 			if err := s.handleMessage(msg.Payload); err != nil {
 				log.Printf("Failed to handle redis message: %v", err)
 			}

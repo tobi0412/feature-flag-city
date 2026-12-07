@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
-	"sync"
 
 	"backend/internal/core"
 
@@ -27,7 +26,7 @@ type Hub struct {
 	register   chan *Client
 	unregister chan *Client
 	broadcast  chan []byte
-	mu         sync.Mutex
+	done       chan struct{}
 }
 
 func NewHub(usecase core.FeatureFlagUseCase, serverID string) *Hub {
@@ -38,6 +37,7 @@ func NewHub(usecase core.FeatureFlagUseCase, serverID string) *Hub {
 		register:   make(chan *Client),
 		unregister: make(chan *Client),
 		broadcast:  make(chan []byte),
+		done:       make(chan struct{}),
 	}
 }
 
@@ -46,32 +46,38 @@ func (h *Hub) SetUseCase(uc core.FeatureFlagUseCase) {
 }
 
 func (h *Hub) Run(ctx context.Context) {
+	defer close(h.done)
 	for {
 		select {
 		case <-ctx.Done():
+			for client := range h.clients {
+				client.conn.Close()
+			}
 			return
 		case client := <-h.register:
-			h.mu.Lock()
-			h.clients[client] = true
-			h.mu.Unlock()
-		case client := <-h.unregister:
-			h.mu.Lock()
-			if _, ok := h.clients[client]; ok {
-				delete(h.clients, client)
-				close(client.send)
+			state, err := h.usecase.GetInitialState()
+			if err == nil {
+				err = client.sendInitMessage(state)
 			}
-			h.mu.Unlock()
+			if err != nil {
+				log.Printf("Failed to send initial state: %v", err)
+				client.conn.Close()
+				continue
+			}
+			h.clients[client] = true
+			go client.writePump()
+			go client.readPump()
+		case client := <-h.unregister:
+			delete(h.clients, client)
 		case message := <-h.broadcast:
-			h.mu.Lock()
 			for client := range h.clients {
 				select {
 				case client.send <- message:
 				default:
-					close(client.send)
+					client.conn.Close()
 					delete(h.clients, client)
 				}
 			}
-			h.mu.Unlock()
 		}
 	}
 }
@@ -87,29 +93,18 @@ func (h *Hub) ServeWs(w http.ResponseWriter, r *http.Request) {
 		hub:  h,
 		conn: conn,
 		send: make(chan []byte, 256),
+		done: make(chan struct{}),
 	}
 
-	h.register <- client
-
-	// Start goroutines for reading and writing
-	go client.writePump()
-	go client.readPump()
-
-	// Send initial state
-	state, err := h.usecase.GetInitialState()
-	if err != nil {
-		log.Printf("Failed to get initial state: %v", err)
-		return
+	select {
+	case h.register <- client:
+	case <-h.done:
+		conn.Close()
 	}
-
-	client.sendInitMessage(state)
 }
 
 func (h *Hub) BroadcastUpdate(flagName string, newValue interface{}) error {
-	// We construct a simple JSON string to avoid unmarshalling overhead per client
-	// In production, robust JSON encoding is preferred.
-	// We'll use encoding/json for safety.
-	importJSON := struct {
+	update := struct {
 		Type  string      `json:"type"`
 		Flag  string      `json:"flag"`
 		Value interface{} `json:"value"`
@@ -119,11 +114,15 @@ func (h *Hub) BroadcastUpdate(flagName string, newValue interface{}) error {
 		Value: newValue,
 	}
 
-	importJSONBytes, err := json.Marshal(importJSON)
+	message, err := json.Marshal(update)
 	if err != nil {
 		return err
 	}
 
-	h.broadcast <- importJSONBytes
-	return nil
+	select {
+	case h.broadcast <- message:
+		return nil
+	case <-h.done:
+		return context.Canceled
+	}
 }

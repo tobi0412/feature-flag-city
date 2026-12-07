@@ -74,7 +74,7 @@ func TestWebSocketHub_BroadcastUpdate(t *testing.T) {
 	defer server.Close()
 
 	wsURL := "ws" + strings.TrimPrefix(server.URL, "http")
-	
+
 	// Connect Client 1
 	ws1, _, _ := websocket.DefaultDialer.Dial(wsURL, nil)
 	defer ws1.Close()
@@ -106,6 +106,40 @@ func TestWebSocketHub_BroadcastUpdate(t *testing.T) {
 	}
 	if !strings.Contains(string(msg2), `"type":"update"`) {
 		t.Errorf("client 2 expected update message, got %s", string(msg2))
+	}
+}
+
+func TestWebSocketClient_WritesOneJSONMessagePerFrame(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		client := &Client{conn: conn, send: make(chan []byte, 2)}
+		client.send <- []byte(`{"type":"update","flag":"night_mode","value":true}`)
+		client.send <- []byte(`{"type":"update","flag":"enable_rain","value":true}`)
+		close(client.send)
+		client.writePump()
+	}))
+	defer server.Close()
+
+	wsURL := "ws" + strings.TrimPrefix(server.URL, "http")
+	ws, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.Close()
+	ws.SetReadDeadline(time.Now().Add(time.Second))
+	for _, want := range []string{"night_mode", "enable_rain"} {
+		var update struct {
+			Flag string `json:"flag"`
+		}
+		if err := ws.ReadJSON(&update); err != nil {
+			t.Fatalf("expected an update for %s: %v", want, err)
+		}
+		if update.Flag != want {
+			t.Fatalf("expected flag %s, got %s", want, update.Flag)
+		}
 	}
 }
 

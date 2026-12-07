@@ -12,9 +12,10 @@ type Client struct {
 	hub  *Hub
 	conn *websocket.Conn
 	send chan []byte
+	done chan struct{}
 }
 
-func (c *Client) sendInitMessage(state map[string]interface{}) {
+func (c *Client) sendInitMessage(state map[string]interface{}) error {
 	msg := struct {
 		Type  string                 `json:"type"`
 		State map[string]interface{} `json:"state"`
@@ -24,15 +25,21 @@ func (c *Client) sendInitMessage(state map[string]interface{}) {
 	}
 
 	b, err := json.Marshal(msg)
-	if err == nil {
-		c.send <- b
+	if err != nil {
+		return err
 	}
+	c.send <- b
+	return nil
 }
 
 func (c *Client) readPump() {
 	defer func() {
-		c.hub.unregister <- c
+		close(c.done)
 		c.conn.Close()
+		select {
+		case c.hub.unregister <- c:
+		case <-c.hub.done:
+		}
 	}()
 	for {
 		_, message, err := c.conn.ReadMessage()
@@ -42,7 +49,7 @@ func (c *Client) readPump() {
 			}
 			break
 		}
-		
+
 		// Handle ping messages
 		var payload struct {
 			Type      string      `json:"type"`
@@ -59,7 +66,11 @@ func (c *Client) readPump() {
 				ServerID:  c.hub.serverID,
 			}
 			b, _ := json.Marshal(pongMsg)
-			c.send <- b
+			select {
+			case c.send <- b:
+			default:
+				return
+			}
 		}
 	}
 }
@@ -72,6 +83,8 @@ func (c *Client) writePump() {
 	}()
 	for {
 		select {
+		case <-c.done:
+			return
 		case message, ok := <-c.send:
 			c.conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
 			if !ok {
@@ -79,20 +92,7 @@ func (c *Client) writePump() {
 				return
 			}
 
-			w, err := c.conn.NextWriter(websocket.TextMessage)
-			if err != nil {
-				return
-			}
-			w.Write(message)
-
-			// Add queued chat messages to the current websocket message.
-			n := len(c.send)
-			for i := 0; i < n; i++ {
-				w.Write([]byte{'\n'})
-				w.Write(<-c.send)
-			}
-
-			if err := w.Close(); err != nil {
+			if err := c.conn.WriteMessage(websocket.TextMessage, message); err != nil {
 				return
 			}
 		case <-ticker.C:

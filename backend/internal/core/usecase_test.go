@@ -45,6 +45,12 @@ func TestFeatureFlagUseCase_GetInitialState(t *testing.T) {
 	if !reflect.DeepEqual(state, expectedFlags) {
 		t.Errorf("expected state %v, got %v", expectedFlags, state)
 	}
+
+	store.flags = map[string]interface{}{"night_mode": false}
+	state, err = uc.GetInitialState()
+	if err != nil || !reflect.DeepEqual(state, store.flags) {
+		t.Fatalf("expected current stored state %v, got %v (error %v)", store.flags, state, err)
+	}
 }
 
 func TestFeatureFlagUseCase_HandleFlagUpdate(t *testing.T) {
@@ -54,18 +60,9 @@ func TestFeatureFlagUseCase_HandleFlagUpdate(t *testing.T) {
 
 	uc := NewFeatureFlagUseCase(store, pub)
 
-	// Need to call GetInitialState first to load the cache (as per initialization scenario)
-	_, _ = uc.GetInitialState()
-
 	err := uc.HandleFlagUpdate("night_mode", false)
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
-	}
-
-	// Verify the cache was updated by calling GetInitialState again
-	state, _ := uc.GetInitialState()
-	if val, ok := state["night_mode"]; !ok || val != false {
-		t.Errorf("expected night_mode to be false, got %v", val)
 	}
 
 	// Verify the publisher was called
