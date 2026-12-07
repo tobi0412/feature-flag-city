@@ -1,0 +1,73 @@
+.city-scene {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse at 23% 7%, #fff4dc 0%, transparent 54%),
+    radial-gradient(ellipse at 55% 92%, #dae5dc 0%, transparent 55%),
+    linear-gradient(150deg, #e7e1d7 1%, #d4e5e7 56%, #aecbd1 100%);
+}
+
+.city-scene__atmosphere {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: 0;
+  transition: opacity 480ms ease;
+  background:
+    radial-gradient(ellipse at 50% 88%, #293d58 0%, transparent 60%),
+    radial-gradient(ellipse at 82% 19%, #233557 0%, transparent 46%),
+    linear-gradient(155deg, #0e1728 5%, #1a2d45 75%, #244659 100%);
+}
+
+.city-scene--night .city-scene__atmosphere {
+  opacity: 1;
+}
+
+.city-scene::after {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  content: '';
+  opacity: 0;
+  background: linear-gradient(153deg, #365b832e, #93b3d62b);
+  transition: opacity 360ms ease;
+}
+
+.city-scene--rain::after {
+  opacity: 1;
+}
+
+.city-scene canvas {
+  cursor: grab;
+}
+
+.city-scene canvas:active {
+  cursor: grabbing;
+}
+
+.city-scene__status {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 1;
+  transform: translate(-50%, -50%);
+  margin: 0;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 9px 14px;
+  border-radius: 8px;
+  background: var(--view-panel, #faf9ff);
+  color: var(--view-ink, #2c2750);
+  font-size: 0.875rem;
+  text-align: center;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .city-scene::after,
+  .city-scene__atmosphere {
+    transition: none;
+  }
+}

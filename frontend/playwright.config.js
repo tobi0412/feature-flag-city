@@ -1,5 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
+const deployedURL = process.env.PLAYWRIGHT_BASE_URL;
+const localURL = 'http://localhost:5173';
+
 export default defineConfig({
   testDir: './tests/e2e',
   fullyParallel: true,
@@ -8,7 +11,7 @@ export default defineConfig({
   workers: process.env.CI ? 1 : undefined,
   reporter: 'html',
   use: {
-    baseURL: 'http://localhost:5173',
+    baseURL: deployedURL || localURL,
     trace: 'on-first-retry',
   },
   projects: [
@@ -17,9 +20,9 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'] },
     },
   ],
-  webServer: {
+  webServer: deployedURL ? undefined : {
     command: 'npm run dev',
-    url: 'http://localhost:5173',
+    url: localURL,
     reuseExistingServer: !process.env.CI,
   },
 });

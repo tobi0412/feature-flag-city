@@ -1,6 +1,20 @@
-/* Minimal standard stylesheet */
+:root {
+  font-family: "Avenir Next", Avenir, system-ui, sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
 body {
   margin: 0;
-  background-color: #0f172a;
-  color: #f1f5f9;
+  min-width: 280px;
+}
+
+button {
+  font: inherit;
 }
